@@ -80,7 +80,7 @@ _SECURITY_HEADERS = {
         "style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data: https:; "
         "font-src 'self' https:; "
-        "connect-src 'self' https://vantage-backend-2b7h.onrender.com; "
+        "connect-src 'self' https://vantage-backend-hjhe.onrender.com; "
         "frame-ancestors 'none'; "
         "base-uri 'self'; "
         "form-action 'self'"

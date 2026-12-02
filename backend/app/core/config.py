@@ -77,7 +77,7 @@ class Settings(BaseSettings):
             "https://www.ugetjob.com",
             "https://ugetjob.vercel.app",
             "https://vantage2.vercel.app",
-            "https://vantage-backend-2b7h.onrender.com",
+            "https://vantage-backend-hjhe.onrender.com",
             "http://localhost:3000",
             "http://127.0.0.1:3000",
             "http://localhost:5173",
