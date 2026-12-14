@@ -1,7 +1,8 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, status, Request
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -19,36 +20,36 @@ from app.core.logger import log_mutation_details, log_query_details
 
 router = APIRouter()
 
-@router.post("/applications/quick-apply")
-async def quick_apply(
+
+async def _verify_job_exists(db: AsyncSession, job_id: Optional[uuid.UUID]) -> None:
+    """Raise 404 if a job_id is supplied but does not exist."""
+    if not job_id:
+        return
+    job_check = await db.execute(select(Job.id).where(Job.id == job_id))
+    if not job_check.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Job not found",
+        )
+
+
+async def _get_or_create_candidate(
+    db: AsyncSession,
     payload: CandidateApplicationCreate,
-    request: Request,
-    db: AsyncSession = Depends(get_db)
-):
+    effective_resume_url: Optional[str],
+    effective_source: ResumeSource,
+) -> tuple[Candidate, bool, bool]:
     """
-    Standard JSON candidate quick-apply route supporting Drive links and external URLs
+    Find an existing candidate by phone or create a new one.
+    Preserves SEC-05 IDOR mitigation: existing candidate identity and canonical resume
+    are never overwritten by unauthenticated public submissions.
     """
-    await public_submission_limiter.check_rate_limit(request, db=db)
-    # Verify job if provided
-    if payload.job_id:
-        job_check = await db.execute(select(Job.id).where(Job.id == payload.job_id))
-        if not job_check.scalar_one_or_none():
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Job not found"
-            )
+    cand_res = await db.execute(select(Candidate).where(Candidate.phone == payload.phone))
+    candidate = cand_res.scalar_one_or_none()
+    cand_had_prior_resume = bool(candidate.has_resume or candidate.resume_url) if candidate else False
 
     job_title = payload.current_job_title or payload.current_role
-    effective_resume_url = payload.drive_link or payload.resume_url
-    effective_source = payload.resume_source or ResumeSource.drive_link
     has_resume = bool(effective_resume_url)
-
-    # Find existing candidate by phone or create new
-    cand_query = select(Candidate).where(Candidate.phone == payload.phone)
-    cand_res = await db.execute(cand_query)
-    candidate = cand_res.scalar_one_or_none()
-
-    cand_had_prior_resume = bool(candidate.has_resume or candidate.resume_url) if candidate else False
 
     if not candidate:
         candidate = Candidate(
@@ -79,57 +80,81 @@ async def quick_apply(
         )
         db.add(candidate)
         await db.flush()
-    else:
-        # SEC-05 IDOR Mitigation: When matching an existing profile by phone number during public quick-apply,
-        # do not destructively overwrite candidate identity/profile fields or canonical resume.
-        if effective_resume_url and not candidate.resume_url:
-            candidate.resume_url = effective_resume_url
-            candidate.has_resume = True
-            candidate.resume_source = effective_source
-        if job_title and not candidate.current_job_title:
-            candidate.current_job_title = job_title
-        if payload.years_experience is not None and not candidate.years_experience:
-            candidate.years_experience = payload.years_experience
+        return candidate, True, False
 
-    # If resume link provided, save to candidate_resumes table (only primary if candidate had no prior resume)
-    if effective_resume_url:
-        cand_resume = CandidateResume(
-            candidate_id=candidate.id,
+    if effective_resume_url and not candidate.resume_url:
+        candidate.resume_url = effective_resume_url
+        candidate.has_resume = True
+        candidate.resume_source = effective_source
+    if job_title and not candidate.current_job_title:
+        candidate.current_job_title = job_title
+    if payload.years_experience is not None and not candidate.years_experience:
+        candidate.years_experience = payload.years_experience
+
+    return candidate, False, cand_had_prior_resume
+
+
+async def _ensure_no_duplicate_application(
+    db: AsyncSession,
+    candidate_id: uuid.UUID,
+    job_id: Optional[uuid.UUID],
+) -> None:
+    """Reject duplicate applications for the same (candidate_id, job_id) pair."""
+    if not job_id:
+        return
+    existing = await db.execute(
+        select(Application.id)
+        .where(Application.candidate_id == candidate_id, Application.job_id == job_id)
+        .limit(1)
+    )
+    if existing.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You have already applied for this job.",
+        )
+
+
+def _add_drive_resume_record(
+    db: AsyncSession,
+    candidate_id: uuid.UUID,
+    resume_url: str,
+    source: ResumeSource,
+    is_primary: bool,
+) -> None:
+    db.add(
+        CandidateResume(
+            candidate_id=candidate_id,
             original_filename="Google_Drive_Resume_Link",
             storage_bucket="external",
-            storage_path=effective_resume_url,
+            storage_path=resume_url,
             mime_type="text/uri-list",
             file_size_bytes=0,
-            source=effective_source,
-            drive_link=effective_resume_url,
-            is_primary=not cand_had_prior_resume,
+            source=source,
+            drive_link=resume_url,
+            is_primary=is_primary,
+            uploaded_at=datetime.now(timezone.utc),
         )
-        db.add(cand_resume)
-
-    # Create Application record
-    application = Application(
-        candidate_id=candidate.id,
-        job_id=payload.job_id,
-        source_channel="quick_apply",
-        application_status=ApplicationStatus.new,
-        document_status="pending" if not effective_resume_url else "ready",
-        notes=f"Applied online for overseas placement. Target: {payload.preferred_country or 'GCC'}"
     )
-    db.add(application)
-    await db.commit()
-    await db.refresh(application)
 
+
+def _log_application_submission(
+    candidate: Candidate,
+    application: Application,
+    is_new_candidate: bool,
+    source_channel: str,
+) -> None:
     log_mutation_details(
         entity_name="Candidate",
         entity_id=candidate.id,
-        operation="INSERT" if candidate.created_at == candidate.updated_at else "UPDATE",
+        operation="INSERT" if is_new_candidate else "UPDATE",
         changes={
             "full_name": candidate.full_name,
             "phone": candidate.phone,
             "job_title": candidate.current_job_title,
             "resume_source": candidate.resume_source.value,
-            "resume_url": candidate.resume_url,
-        }
+            "has_resume": candidate.has_resume,
+            "resume_file_name": candidate.resume_file_name,
+        },
     )
     log_mutation_details(
         entity_name="Application",
@@ -137,11 +162,58 @@ async def quick_apply(
         operation="INSERT",
         changes={
             "candidate_id": str(candidate.id),
-            "job_id": str(payload.job_id) if payload.job_id else None,
+            "job_id": str(application.job_id) if application.job_id else None,
+            "source_channel": source_channel,
             "status": application.application_status.value,
-            "source_channel": "quick_apply",
-        }
+        },
     )
+
+
+@router.post("/applications/quick-apply")
+async def quick_apply(
+    payload: CandidateApplicationCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Standard JSON candidate quick-apply route supporting Drive links and external URLs
+    """
+    await public_submission_limiter.check_rate_limit(request, db=db)
+    await _verify_job_exists(db, payload.job_id)
+
+    effective_resume_url = payload.drive_link or payload.resume_url
+    effective_source = payload.resume_source or ResumeSource.drive_link
+
+    candidate, is_new_candidate, cand_had_prior_resume = await _get_or_create_candidate(
+        db=db,
+        payload=payload,
+        effective_resume_url=effective_resume_url,
+        effective_source=effective_source,
+    )
+    await _ensure_no_duplicate_application(db, candidate.id, payload.job_id)
+
+    if effective_resume_url:
+        _add_drive_resume_record(
+            db=db,
+            candidate_id=candidate.id,
+            resume_url=effective_resume_url,
+            source=effective_source,
+            is_primary=not cand_had_prior_resume,
+        )
+
+    application = Application(
+        candidate_id=candidate.id,
+        job_id=payload.job_id,
+        source_channel="quick_apply",
+        application_status=ApplicationStatus.new,
+        document_status="pending" if not effective_resume_url else "ready",
+        notes=f"Applied online for overseas placement. Target: {payload.preferred_country or 'GCC'}",
+    )
+    db.add(application)
+    await db.commit()
+    await db.refresh(application)
+
+    _log_application_submission(candidate, application, is_new_candidate, "quick_apply")
 
     # Prevent leaking previously stored candidate resume URLs in the public response
     return ApiResponse.ok({
@@ -150,7 +222,7 @@ async def quick_apply(
         "status": application.application_status.value,
         "resume_url": effective_resume_url,
         "resume_source": effective_source.value if effective_resume_url else None,
-        "message": "Application submitted successfully. Our recruitment team will review your profile."
+        "message": "Application submitted successfully. Our recruitment team will review your profile.",
     })
 
 
@@ -186,172 +258,162 @@ async def quick_apply_multipart(
     Multipart quick-apply route accepting direct PDF/DOCX file upload to Supabase Storage or external drive link
     """
     await public_submission_limiter.check_rate_limit(request, db=db)
-    job_uuid = None
-    if job_id:
+
+    parsed_job_id: Optional[uuid.UUID] = None
+    if job_id and job_id.strip():
         try:
-            job_uuid = uuid.UUID(job_id)
+            parsed_job_id = uuid.UUID(job_id.strip())
         except ValueError:
-            pass
-
-    resolved_job_title = current_job_title or current_role
-
-    if drive_link:
-        try:
-            drive_link = CandidateApplicationCreate.validate_safe_url(drive_link)
-        except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Invalid drive_link: {str(exc)}"
+                detail="Invalid job_id format",
             )
 
-    # Create candidate
-    candidate = Candidate(
-        full_name=full_name,
-        email=email,
-        phone=phone,
-        whatsapp=whatsapp or phone,
-        nationality=nationality,
-        current_country=current_country,
-        current_city=current_city,
-        passport_status=passport_status,
-        passport_number=passport_number,
-        years_experience=years_experience,
-        current_job_title=resolved_job_title,
-        preferred_country=preferred_country,
-        preferred_job_category=preferred_job_category,
-        visa_status=visa_status,
-        notice_period=notice_period,
-        willing_to_relocate=willing_to_relocate,
-        cover_letter=cover_letter,
-        consent_to_contact=consent_to_contact
-    )
-    db.add(candidate)
-    await db.flush()
+    try:
+        payload = CandidateApplicationCreate(
+            full_name=full_name,
+            phone=phone,
+            email=email.strip() if email and email.strip() else None,
+            whatsapp=whatsapp,
+            job_id=parsed_job_id,
+            nationality=nationality,
+            current_country=current_country,
+            current_city=current_city,
+            passport_status=passport_status,
+            passport_number=passport_number,
+            years_experience=years_experience,
+            current_job_title=current_job_title,
+            current_role=current_role,
+            drive_link=drive_link,
+            resume_source=ResumeSource(resume_source) if resume_source else ResumeSource.drive_link,
+            preferred_country=preferred_country,
+            preferred_job_category=preferred_job_category,
+            visa_status=visa_status,
+            notice_period=notice_period,
+            willing_to_relocate=willing_to_relocate,
+            cover_letter=cover_letter,
+            consent_to_contact=consent_to_contact,
+        )
+    except (ValidationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Invalid application payload: {exc}",
+        )
 
-    # Create Application
+    await _verify_job_exists(db, payload.job_id)
+
+    has_uploaded_file = bool(resume and resume.filename)
+    effective_link = None if has_uploaded_file else (payload.drive_link or payload.resume_url)
+    effective_source = payload.resume_source or ResumeSource.drive_link
+
+    candidate, is_new_candidate, cand_had_prior_resume = await _get_or_create_candidate(
+        db=db,
+        payload=payload,
+        effective_resume_url=effective_link,
+        effective_source=effective_source,
+    )
+    await _ensure_no_duplicate_application(db, candidate.id, payload.job_id)
+
     application = Application(
         candidate_id=candidate.id,
-        job_id=job_uuid,
+        job_id=payload.job_id,
         source_channel="portal_multipart",
-        application_status=ApplicationStatus.new
+        application_status=ApplicationStatus.new,
+        document_status="pending" if not (has_uploaded_file or effective_link) else "ready",
     )
     db.add(application)
     await db.flush()
 
-    resume_url = None
-    if resume and resume.filename:
+    resume_url = effective_link
+    if has_uploaded_file:
+        assert resume is not None and resume.filename is not None
         file_bytes = await resume.read(MAX_UPLOAD_SIZE_BYTES + 1)
         canonical_mime, safe_filename = validate_uploaded_file(
             file_bytes=file_bytes,
             filename=resume.filename,
             declared_content_type=resume.content_type,
-            max_size_bytes=MAX_UPLOAD_SIZE_BYTES
+            max_size_bytes=MAX_UPLOAD_SIZE_BYTES,
         )
         try:
             storage_res = await supabase_storage.upload_resume(
                 file_bytes=file_bytes,
                 filename=safe_filename,
                 application_id=str(application.id),
-                content_type=canonical_mime
+                content_type=canonical_mime,
             )
         except StorageUploadError:
             await db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Resume storage upload failed. Please try again later."
+                detail="Resume storage upload failed. Please try again later.",
             )
         resume_url = storage_res.get("signed_url")
-        candidate.resume_url = resume_url
-        candidate.has_resume = True
-        candidate.resume_source = ResumeSource.uploaded_file
-        candidate.resume_file_name = safe_filename
-        candidate.resume_storage_bucket = storage_res.get("bucket", "candidate-resumes")
-        candidate.resume_storage_path = storage_res.get("storage_path", "")
-        candidate.resume_mime_type = canonical_mime
-        candidate.resume_file_size_bytes = len(file_bytes)
-        candidate.resume_uploaded_at = datetime.utcnow()
+        now_utc = datetime.now(timezone.utc)
+        bucket = storage_res.get("bucket", "candidate-resumes")
+        storage_path = storage_res.get("storage_path", "")
 
-        # Add to candidate_resumes table
-        cand_resume = CandidateResume(
-            candidate_id=candidate.id,
-            original_filename=safe_filename,
-            storage_bucket=storage_res.get("bucket", "candidate-resumes"),
-            storage_path=storage_res.get("storage_path", ""),
-            mime_type=canonical_mime,
-            file_size_bytes=len(file_bytes),
-            source=ResumeSource.uploaded_file,
-            drive_link=None,
-            is_primary=True,
-            uploaded_at=datetime.utcnow()
-        )
-        db.add(cand_resume)
+        if not cand_had_prior_resume:
+            candidate.resume_url = resume_url
+            candidate.has_resume = True
+            candidate.resume_source = ResumeSource.uploaded_file
+            candidate.resume_file_name = safe_filename
+            candidate.resume_storage_bucket = bucket
+            candidate.resume_storage_path = storage_path
+            candidate.resume_mime_type = canonical_mime
+            candidate.resume_file_size_bytes = len(file_bytes)
+            candidate.resume_uploaded_at = now_utc
 
-        # Record document for application
-        doc = ApplicationDocument(
-            application_id=application.id,
-            candidate_id=candidate.id,
-            document_type="resume",
-            original_filename=safe_filename,
-            storage_bucket=storage_res.get("bucket", "candidate-resumes"),
-            storage_path=storage_res.get("storage_path", ""),
-            mime_type=canonical_mime,
-            file_size_bytes=len(file_bytes)
+        db.add(
+            CandidateResume(
+                candidate_id=candidate.id,
+                original_filename=safe_filename,
+                storage_bucket=bucket,
+                storage_path=storage_path,
+                mime_type=canonical_mime,
+                file_size_bytes=len(file_bytes),
+                source=ResumeSource.uploaded_file,
+                drive_link=None,
+                is_primary=not cand_had_prior_resume,
+                uploaded_at=now_utc,
+            )
         )
-        db.add(doc)
-    elif drive_link:
-        candidate.resume_url = drive_link
-        candidate.has_resume = True
-        candidate.resume_source = ResumeSource.drive_link
-
-        cand_resume = CandidateResume(
-            candidate_id=candidate.id,
-            original_filename="Google_Drive_Resume_Link",
-            storage_bucket="external",
-            storage_path=drive_link,
-            mime_type="text/uri-list",
-            file_size_bytes=0,
-            source=ResumeSource.drive_link,
-            drive_link=drive_link,
-            is_primary=True,
-            uploaded_at=datetime.utcnow()
+        db.add(
+            ApplicationDocument(
+                application_id=application.id,
+                candidate_id=candidate.id,
+                document_type="resume",
+                original_filename=safe_filename,
+                storage_bucket=bucket,
+                storage_path=storage_path,
+                mime_type=canonical_mime,
+                file_size_bytes=len(file_bytes),
+            )
         )
-        db.add(cand_resume)
-        resume_url = drive_link
+    elif effective_link:
+        _add_drive_resume_record(
+            db=db,
+            candidate_id=candidate.id,
+            resume_url=effective_link,
+            source=effective_source,
+            is_primary=not cand_had_prior_resume,
+        )
 
     await db.commit()
     await db.refresh(application)
 
-    log_mutation_details(
-        entity_name="Candidate",
-        entity_id=candidate.id,
-        operation="INSERT",
-        changes={
-            "full_name": candidate.full_name,
-            "phone": candidate.phone,
-            "job_title": candidate.current_job_title,
-            "resume_source": candidate.resume_source.value,
-            "has_resume": candidate.has_resume,
-            "resume_file_name": candidate.resume_file_name,
-        }
-    )
-    log_mutation_details(
-        entity_name="Application",
-        entity_id=application.id,
-        operation="INSERT",
-        changes={
-            "candidate_id": str(candidate.id),
-            "job_id": str(job_uuid) if job_uuid else None,
-            "source_channel": "portal_multipart",
-            "status": application.application_status.value,
-        }
-    )
+    _log_application_submission(candidate, application, is_new_candidate, "portal_multipart")
 
     return ApiResponse.ok({
         "application_id": str(application.id),
         "candidate_id": str(candidate.id),
+        "status": application.application_status.value,
         "resume_url": resume_url,
-        "resume_source": candidate.resume_source.value,
-        "message": "Candidate applied successfully with resume registered."
+        "resume_source": (
+            ResumeSource.uploaded_file.value
+            if has_uploaded_file
+            else (effective_source.value if effective_link else None)
+        ),
+        "message": "Candidate applied successfully with resume registered.",
     })
 
 

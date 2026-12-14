@@ -2295,6 +2295,104 @@ async def test_rate_limiter_shares_state_across_worker_instances(db_session):
     assert "retry-after" in {k.lower() for k in exc_info.value.headers.keys()}
 
 
+@pytest.mark.asyncio
+async def test_quick_apply_rejects_duplicate_job_application(client, db_session):
+    category = await seed_category(db_session, slug="dup-check", name="Duplicate Check")
+    job = await seed_job(db_session, category, title="QA Welder")
+
+    payload = {
+        "job_id": str(job.id),
+        "full_name": "Duplicate Applicant",
+        "phone": "+971507778899",
+        "email": "dup@example.com",
+        "consent_to_contact": True,
+    }
+    res1 = await client.post("/api/applications/quick-apply", json=payload)
+    assert res1.status_code == 200, res1.text
+
+    res2 = await client.post("/api/applications/quick-apply", json=payload)
+    assert res2.status_code == 409
+    assert "already applied" in res2.json()["detail"].lower()
+
+
+@pytest.mark.asyncio
+async def test_quick_apply_multipart_rejects_duplicate_job_application(client, db_session):
+    category = await seed_category(db_session, slug="dup-multi", name="Duplicate Multipart")
+    job = await seed_job(db_session, category, title="MEP Supervisor")
+
+    res1 = await client.post(
+        "/api/applications/quick-apply",
+        json={
+            "job_id": str(job.id),
+            "full_name": "Cross Channel Candidate",
+            "phone": "+971506667788",
+            "consent_to_contact": True,
+        },
+    )
+    assert res1.status_code == 200, res1.text
+
+    res2 = await client.post(
+        "/api/applications/quick-apply-multipart",
+        data={
+            "job_id": str(job.id),
+            "full_name": "Cross Channel Candidate",
+            "phone": "+971506667788",
+            "consent_to_contact": "true",
+        },
+        files={"resume": ("cv.pdf", b"%PDF-1.4 test", "application/pdf")},
+    )
+    assert res2.status_code == 409
+    assert "already applied" in res2.json()["detail"].lower()
+
+
+@pytest.mark.asyncio
+async def test_quick_apply_multipart_unknown_job_returns_404(client):
+    res = await client.post(
+        "/api/applications/quick-apply-multipart",
+        data={
+            "job_id": str(uuid.uuid4()),
+            "full_name": "Unknown Job Multipart",
+            "phone": "+971505554433",
+            "consent_to_contact": "true",
+        },
+    )
+    assert res.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_quick_apply_multipart_reuses_candidate_without_idor_overwrite(client, db_session):
+    res1 = await client.post(
+        "/api/applications/quick-apply",
+        json={
+            "full_name": "Original Multipart Protected",
+            "phone": "+971503332211",
+            "email": "protected@example.com",
+            "resume_link": "https://drive.google.com/file/d/ORIGINAL_RESUME/view",
+            "consent_to_contact": True,
+        },
+    )
+    assert res1.status_code == 200
+    cand_id = res1.json()["data"]["candidate_id"]
+
+    res2 = await client.post(
+        "/api/applications/quick-apply-multipart",
+        data={
+            "full_name": "Impersonator Name",
+            "phone": "+971503332211",
+            "email": "attacker@example.com",
+            "consent_to_contact": "true",
+        },
+        files={"resume": ("fake.pdf", b"%PDF-1.4 attacker", "application/pdf")},
+    )
+    assert res2.status_code == 200, res2.text
+    assert res2.json()["data"]["candidate_id"] == cand_id
+
+    cand = await db_session.get(Candidate, uuid.UUID(cand_id))
+    assert cand.full_name == "Original Multipart Protected"
+    assert cand.email == "protected@example.com"
+    assert cand.resume_url == "https://drive.google.com/file/d/ORIGINAL_RESUME/view"
+
+
 
 
 
