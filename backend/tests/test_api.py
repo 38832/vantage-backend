@@ -429,10 +429,12 @@ async def test_ats_list_filters_search_and_pagination(client, db_session):
     assert response.json()["meta"]["total"] == 1
     app_data = response.json()["data"][0]
     assert app_data["candidate_name"] == "Document Candidate"
-    assert app_data["phone"] == "+971500000333"
+    assert app_data["candidate_phone"] == "+971500000333"
     assert "target_trade" in app_data
     assert "destination" in app_data
     assert "passport_status" in app_data
+    for legacy_alias in ("name", "full_name", "phone", "email", "years_experience", "experience", "status"):
+        assert legacy_alias not in app_data
 
 
 @pytest.mark.asyncio

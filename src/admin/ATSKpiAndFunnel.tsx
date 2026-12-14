@@ -33,7 +33,7 @@ export function ATSKpiAndFunnel({
     { key: 'deployed', label: 'Deployed', filterVal: 'hired', statuses: ['hired'] },
   ].map((st) => ({
     ...st,
-    count: applications.filter((a) => st.statuses.includes(a.application_status || a.status || 'new')).length,
+    count: applications.filter((a) => st.statuses.includes(a.application_status || 'new')).length,
   }));
   const maxBacklog = Math.max(...stages.filter((s) => s.key !== 'deployed').map((s) => s.count), 0);
   const deployedCount = stages.find((s) => s.key === 'deployed')?.count || 0;
@@ -44,11 +44,11 @@ export function ATSKpiAndFunnel({
   CATEGORY_MATCHERS.forEach((m) => tradeCounts.set(m.key, 0));
   const destCounts = new Map<string, number>();
   applications.forEach((a) => {
-    const roleText = (a.candidate_job_title || a.candidate_role || a.job_title || '').toLowerCase();
+    const roleText = (a.target_trade || a.job_title || '').toLowerCase();
     const matched = CATEGORY_MATCHERS.find((m) => m.keywords.some((kw) => roleText.includes(kw)));
     const tKey = matched ? matched.key : 'Other Trades';
     tradeCounts.set(tKey, (tradeCounts.get(tKey) || 0) + 1);
-    const dKey = a.destination_country || a.location_country || 'GCC / Overseas';
+    const dKey = a.destination || 'GCC / Overseas';
     destCounts.set(dKey, (destCounts.get(dKey) || 0) + 1);
   });
   const trades = Array.from(tradeCounts.entries()).sort((a, b) => b[1] - a[1]);
@@ -76,7 +76,7 @@ export function ATSKpiAndFunnel({
             <Clock className="w-4 h-4 text-sky-400" />
           </div>
           <div className="text-2xl font-black text-sky-400 mt-2">
-            {applications.filter((a) => (a.application_status || a.status) === 'new').length}
+            {applications.filter((a) => a.application_status === 'new').length}
           </div>
           <div className="text-[11px] text-slate-400 mt-0.5">Needs screening</div>
         </div>
@@ -87,7 +87,7 @@ export function ATSKpiAndFunnel({
             <UserCheck className="w-4 h-4 text-amber-400" />
           </div>
           <div className="text-2xl font-black text-amber-400 mt-2">
-            {applications.filter((a) => (a.application_status || a.status) === 'shortlisted').length}
+            {applications.filter((a) => a.application_status === 'shortlisted').length}
           </div>
           <div className="text-[11px] text-slate-400 mt-0.5">Ready for client</div>
         </div>
@@ -98,7 +98,7 @@ export function ATSKpiAndFunnel({
             <Calendar className="w-4 h-4 text-blue-400" />
           </div>
           <div className="text-2xl font-black text-blue-400 mt-2">
-            {applications.filter((a) => (a.application_status || a.status) === 'interview_scheduled').length}
+            {applications.filter((a) => a.application_status === 'interview_scheduled').length}
           </div>
           <div className="text-[11px] text-slate-400 mt-0.5">Zoom & Trade Test</div>
         </div>
@@ -109,7 +109,7 @@ export function ATSKpiAndFunnel({
             <FileCheck2 className="w-4 h-4 text-orange-400" />
           </div>
           <div className="text-2xl font-black text-orange-400 mt-2">
-            {applications.filter((a) => (a.application_status || a.status) === 'visa_pending').length}
+            {applications.filter((a) => a.application_status === 'visa_pending').length}
           </div>
           <div className="text-[11px] text-slate-400 mt-0.5">Embassy Stamping</div>
         </div>
@@ -120,7 +120,7 @@ export function ATSKpiAndFunnel({
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="text-2xl font-black text-emerald-400 mt-2">
-            {applications.filter((a) => (a.application_status || a.status) === 'hired').length}
+            {applications.filter((a) => a.application_status === 'hired').length}
           </div>
           <div className="text-[11px] text-slate-400 mt-0.5">Overseas joined</div>
         </div>

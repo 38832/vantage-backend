@@ -205,25 +205,13 @@ export function ATSTable({
             ) : (
               filteredApps.map((app) => {
                 const isChecked = selectedIds.includes(app.id);
-                const candidateName = app.candidate_name || app.name || app.full_name || 'Applicant';
-                const candidatePhone = app.candidate_phone || app.phone || '';
-                const candidateEmail = app.candidate_email || app.email || '';
-                const targetTrade =
-                  app.target_trade ||
-                  app.trade ||
-                  app.candidate_job_title ||
-                  app.candidate_role ||
-                  app.job_title ||
-                  'General Deployment';
-                const destination = app.destination || app.destination_country || app.location_country || 'GCC / Overseas';
-                const experience =
-                  app.experience ||
-                  (app.experience_years
-                    ? `${app.experience_years} yrs`
-                    : app.years_experience
-                    ? `${app.years_experience} yrs`
-                    : '5 yrs');
-                const passportStatus = app.passport_status || app.passport || 'ready';
+                const candidateName = app.candidate_name || 'Applicant';
+                const candidatePhone = app.candidate_phone || '';
+                const candidateEmail = app.candidate_email || '';
+                const targetTrade = app.target_trade || app.job_title || 'General Deployment';
+                const destination = app.destination || 'GCC / Overseas';
+                const experience = app.experience_years ? `${app.experience_years} yrs` : 'Fresher';
+                const passportStatus = app.passport_status || 'ready';
                 const rawDigits = (app.candidate_whatsapp || candidatePhone).replace(/[^0-9]/g, '');
                 const whatsappUrl =
                   rawDigits.length >= 7
@@ -313,15 +301,15 @@ export function ATSTable({
                     </td>
 
                     <td className="py-3.5 px-4">
-                      <StatusBadge status={app.application_status || app.status} />
-                      {(app.application_status || app.status) === 'rejected' && app.rejection_reason && (
+                      <StatusBadge status={app.application_status} />
+                      {app.application_status === 'rejected' && app.rejection_reason && (
                         <div className="mt-1 text-[10px] text-rose-300 font-medium">Reason: {app.rejection_reason}</div>
                       )}
                     </td>
 
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end space-x-1.5" onClick={(e) => e.stopPropagation()}>
-                        {(app.application_status || app.status) !== 'shortlisted' && (
+                        {app.application_status !== 'shortlisted' && (
                           <button
                             type="button"
                             onClick={() => onStatusChange(app.id, 'shortlisted')}

@@ -63,19 +63,19 @@ export function CandidateDetailPanel({
         <div className="flex items-start justify-between border-b border-slate-800 pb-4">
           <div>
             <h4 className="font-bold text-base text-white">
-              {selectedApp.candidate_name || selectedApp.name || selectedApp.full_name || 'Candidate'}
+              {selectedApp.candidate_name || 'Candidate'}
             </h4>
             <p className="text-xs text-amber-400 font-medium">
-              {selectedApp.target_trade || selectedApp.trade || selectedApp.candidate_job_title || selectedApp.candidate_role || selectedApp.job_title}
+              {selectedApp.target_trade || selectedApp.job_title}
             </p>
             <p className="text-[11px] text-slate-400 mt-0.5">
               Destination:{' '}
               <span className="text-cyan-300 font-semibold">
-                {selectedApp.destination || selectedApp.destination_country || selectedApp.location_country || 'GCC'}
+                {selectedApp.destination || 'GCC'}
               </span>
             </p>
           </div>
-          <StatusBadge status={selectedApp.application_status || selectedApp.status} />
+          <StatusBadge status={selectedApp.application_status} />
         </div>
 
         {attn.needsAttention && (
@@ -151,11 +151,11 @@ export function CandidateDetailPanel({
         <div className="space-y-2 text-xs bg-slate-950 p-3.5 rounded-lg border border-slate-800">
           <div className="flex items-center space-x-2 text-slate-300">
             <Phone className="w-3.5 h-3.5 text-slate-500" />
-            <span className="font-mono">{selectedApp.candidate_phone || selectedApp.phone || 'No phone recorded'}</span>
+            <span className="font-mono">{selectedApp.candidate_phone || 'No phone recorded'}</span>
           </div>
           <div className="flex items-center space-x-2 text-slate-300">
             <Mail className="w-3.5 h-3.5 text-slate-500" />
-            <span className="truncate">{selectedApp.candidate_email || selectedApp.email || 'No email recorded'}</span>
+            <span className="truncate">{selectedApp.candidate_email || 'No email recorded'}</span>
           </div>
           <div className="flex items-center space-x-2 text-slate-300">
             <Building2 className="w-3.5 h-3.5 text-slate-500" />
@@ -163,7 +163,7 @@ export function CandidateDetailPanel({
           </div>
           <div className="flex items-center space-x-2 text-slate-300">
             <Award className="w-3.5 h-3.5 text-slate-500" />
-            <span>Experience: {selectedApp.experience || `${selectedApp.experience_years || 0} years`}</span>
+            <span>Experience: {selectedApp.experience_years || 0} years</span>
           </div>
         </div>
 
@@ -226,7 +226,7 @@ export function CandidateDetailPanel({
             <span className="text-[10px] font-mono text-cyan-400">PATCH /ats/applications</span>
           </label>
           <select
-            value={selectedApp.application_status || selectedApp.status || 'new'}
+            value={selectedApp.application_status || 'new'}
             onChange={(e) => onStatusChange(selectedApp.id, e.target.value)}
             className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500 font-medium"
           >

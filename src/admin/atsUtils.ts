@@ -10,14 +10,11 @@ export const REJECTION_REASONS = [
 ];
 
 export function getAppExperienceYears(app: ATSApplication): number {
-  if (typeof app.experience_years === 'number') return app.experience_years;
-  if (typeof app.years_experience === 'number') return app.years_experience;
-  const match = String(app.experience || '').match(/\d+/);
-  return match ? parseInt(match[0], 10) : 0;
+  return typeof app.experience_years === 'number' ? app.experience_years : 0;
 }
 
 export function getAppAttentionInfo(app: ATSApplication): AttentionInfo {
-  const status = (app.application_status || app.status || 'new').toLowerCase();
+  const status = (app.application_status || 'new').toLowerCase();
   const activeStatuses = ['new', 'applied', 'contacted', 'shortlisted'];
   if (!activeStatuses.includes(status)) {
     return { needsAttention: false, daysInactive: 0, isUrgent: false, reason: '' };
@@ -64,19 +61,12 @@ export function filterAndSortApplications(
 
   return applications
     .filter((app) => {
-      const appStatus = app.application_status || app.status || 'new';
+      const appStatus = app.application_status || 'new';
       if (statusFilter !== 'all' && appStatus !== statusFilter) return false;
 
-      const roleText = (
-        app.target_trade ||
-        app.candidate_job_title ||
-        app.candidate_role ||
-        app.trade ||
-        app.job_title ||
-        ''
-      ).toLowerCase();
-      const destText = (app.destination || app.destination_country || app.location_country || '').toLowerCase();
-      const passText = (app.passport_status || app.passport || '').toLowerCase();
+      const roleText = (app.target_trade || app.job_title || '').toLowerCase();
+      const destText = (app.destination || '').toLowerCase();
+      const passText = (app.passport_status || '').toLowerCase();
 
       if (tradeFilter.trim() && !roleText.includes(tradeFilter.trim().toLowerCase())) return false;
 
@@ -112,12 +102,8 @@ export function filterAndSortApplications(
         const q = searchQuery.toLowerCase();
         const hay = [
           app.candidate_name,
-          app.name,
-          app.full_name,
           app.candidate_phone,
-          app.phone,
           app.candidate_email,
-          app.email,
           roleText,
           app.company_name,
           destText,
@@ -143,13 +129,13 @@ export function filterAndSortApplications(
         return getAppExperienceYears(a) - getAppExperienceYears(b);
       }
       if (sortBy === 'name_asc') {
-        const nameA = a.candidate_name || a.name || a.full_name || '';
-        const nameB = b.candidate_name || b.name || b.full_name || '';
+        const nameA = a.candidate_name || '';
+        const nameB = b.candidate_name || '';
         return nameA.localeCompare(nameB);
       }
       if (sortBy === 'name_desc') {
-        const nameA = a.candidate_name || a.name || a.full_name || '';
-        const nameB = b.candidate_name || b.name || b.full_name || '';
+        const nameA = a.candidate_name || '';
+        const nameB = b.candidate_name || '';
         return nameB.localeCompare(nameA);
       }
       return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
@@ -198,27 +184,15 @@ export function exportCandidatesToFile(
   ];
 
   const rows = targetApps.map((app) => {
-    const name = app.candidate_name || app.name || app.full_name || 'Applicant';
-    const phone = app.candidate_phone || app.phone || '';
-    const whatsapp = app.candidate_whatsapp || app.whatsapp || phone;
-    const email = app.candidate_email || app.email || '';
-    const trade =
-      app.target_trade ||
-      app.trade ||
-      app.candidate_job_title ||
-      app.candidate_role ||
-      app.job_title ||
-      'General Deployment';
+    const name = app.candidate_name || 'Applicant';
+    const phone = app.candidate_phone || '';
+    const whatsapp = app.candidate_whatsapp || phone;
+    const email = app.candidate_email || '';
+    const trade = app.target_trade || app.job_title || 'General Deployment';
     const company = app.company_name || "Nouman's Consultancy Pool";
-    const dest = app.destination || app.destination_country || app.location_country || 'GCC / Overseas';
-    const exp =
-      app.experience ||
-      (app.experience_years
-        ? `${app.experience_years} yrs`
-        : app.years_experience
-        ? `${app.years_experience} yrs`
-        : 'Fresher');
-    const passport = app.passport_status || app.passport || 'ready';
+    const dest = app.destination || 'GCC / Overseas';
+    const exp = app.experience_years ? `${app.experience_years} yrs` : 'Fresher';
+    const passport = app.passport_status || 'ready';
     const appliedDate = app.created_at ? app.created_at.slice(0, 10) : '';
 
     return [
@@ -233,7 +207,7 @@ export function exportCandidatesToFile(
       passport,
       app.medical_status || 'pending',
       app.visa_status || 'not_started',
-      app.application_status || app.status || 'new',
+      app.application_status || 'new',
       app.recruiter_assigned || '',
       appliedDate,
     ].map(sanitizeSpreadsheetCell);

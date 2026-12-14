@@ -623,7 +623,6 @@ async def list_ats_applications(
         dest_city = jb.location_city if (jb and jb.location_city) else (cand.preferred_city if cand else None)
 
         exp_years = cand.years_experience if (cand and cand.years_experience is not None) else 0
-        exp_formatted = f"{exp_years} yrs" if exp_years else "Fresher / Entry"
 
         pass_status = cand.passport_status if (cand and cand.passport_status) else "ready"
         pass_num = cand.passport_number if cand else None
@@ -642,37 +641,21 @@ async def list_ats_applications(
                 candidate_id=app.candidate_id,
                 job_id=app.job_id,
                 candidate_name=cand_name,
-                name=cand_name,
-                full_name=cand_name,
                 candidate_phone=cand_phone,
-                phone=cand_phone,
                 candidate_email=cand_email,
-                email=cand_email,
                 candidate_whatsapp=cand_whatsapp,
-                whatsapp=cand_whatsapp,
                 candidate_nationality=cand_nat,
-                nationality=cand_nat,
                 candidate_city=cand_city,
                 candidate_country=cand_country,
-                candidate_job_title=cand_trade,
-                candidate_role=cand_trade,
-                role=cand_trade,
-                trade=cand_trade,
                 target_trade=cand_trade,
                 job_title=jb.title if jb else "General Deployment Application",
                 company_name=jb.company_name if jb else "Nouman's Consultancy Pool",
                 destination=dest_country,
-                destination_country=dest_country,
-                location_country=dest_country,
                 location_city=dest_city,
                 experience_years=exp_years,
-                years_experience=exp_years,
-                experience=exp_formatted,
-                passport=pass_status,
                 passport_status=pass_status,
                 passport_number=pass_num,
                 application_status=app.application_status,
-                status=app.application_status.value,
                 recruiter_assigned=app.recruiter_assigned,
                 interview_date=app.interview_date,
                 interview_notes=app.interview_notes,

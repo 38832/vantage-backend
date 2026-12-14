@@ -13,45 +13,30 @@ export interface ATSApplication {
 
   // Candidate Names
   candidate_name?: string;
-  name?: string;
-  full_name?: string;
 
   // Contact
   candidate_phone?: string;
-  phone?: string;
   candidate_email?: string;
-  email?: string;
   candidate_whatsapp?: string;
-  whatsapp?: string;
 
   // Demographics
   candidate_nationality?: string;
-  nationality?: string;
   candidate_city?: string;
   candidate_country?: string;
 
   // Trade / Roles
-  candidate_role?: string;
-  candidate_job_title?: string;
-  role?: string;
-  trade?: string;
   target_trade?: string;
   job_title?: string;
   company_name?: string;
 
   // Destination
   destination?: string;
-  destination_country?: string;
-  location_country?: string;
   location_city?: string;
 
   // Experience
   experience_years?: number;
-  years_experience?: number;
-  experience?: string;
 
   // Passport & Verification
-  passport?: string;
   passport_status?: string;
   passport_number?: string;
   document_status?: string;
@@ -60,7 +45,6 @@ export interface ATSApplication {
 
   // ATS Stage
   application_status: string;
-  status?: string;
   recruiter_assigned?: string;
   interview_date?: string;
   interview_notes?: string;
