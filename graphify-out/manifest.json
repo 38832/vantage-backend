@@ -192,12 +192,6 @@
     "ast_hash": "a1152fb03de9a2820ed98d03bb645321",
     "semantic_hash": ""
   },
-  "backend/tests/test_api.py": {
-    "mtime": 1797256197.7434087,
-    "seen": 1797256230.4463477,
-    "ast_hash": "5a136d19a4b417aede8d4c3be69a5aaa",
-    "semantic_hash": ""
-  },
   "metadata.json": {
     "mtime": 1793358008.4295413,
     "seen": 1794579543.8019433,
@@ -224,9 +218,9 @@
     "semantic_hash": ""
   },
   "src/App.tsx": {
-    "mtime": 1795802710.2852068,
-    "seen": 1797255960.7728,
-    "ast_hash": "ad6544f8b763b06083db74dce0cb49ac",
+    "mtime": 1797332031.5258448,
+    "seen": 1797332116.453579,
+    "ast_hash": "115389a6ac3e494ecf388489b887da0b",
     "semantic_hash": ""
   },
   "src/DatabaseSchemaView.tsx": {
@@ -389,6 +383,42 @@
     "mtime": 1795804588.9016042,
     "seen": 1797255960.7728,
     "ast_hash": "190f69c76f016a146eacfaaae05ce12d",
+    "semantic_hash": ""
+  },
+  "backend/tests/helpers.py": {
+    "mtime": 1797332070.2331166,
+    "seen": 1797332116.453579,
+    "ast_hash": "609c97cee1049dba2d607342cab5e013",
+    "semantic_hash": ""
+  },
+  "backend/tests/test_admin_ats.py": {
+    "mtime": 1797332070.2331166,
+    "seen": 1797332116.453579,
+    "ast_hash": "9d4714505e096e3d756c6766c1d9ec84",
+    "semantic_hash": ""
+  },
+  "backend/tests/test_applications.py": {
+    "mtime": 1797332070.2331166,
+    "seen": 1797332116.453579,
+    "ast_hash": "1a12b352d7848b99feeb55e924dab6ce",
+    "semantic_hash": ""
+  },
+  "backend/tests/test_auth_and_rbac.py": {
+    "mtime": 1797332070.2331166,
+    "seen": 1797332116.453579,
+    "ast_hash": "711f1084839760f01cf542ea47c8eb38",
+    "semantic_hash": ""
+  },
+  "backend/tests/test_jobs_and_health.py": {
+    "mtime": 1797332070.2331166,
+    "seen": 1797332116.453579,
+    "ast_hash": "2c3124cb0965a7ca42d1621c1c7f3381",
+    "semantic_hash": ""
+  },
+  "backend/tests/test_security_and_rate_limit.py": {
+    "mtime": 1797332070.2331166,
+    "seen": 1797332116.453579,
+    "ast_hash": "236fbb14073df47c881bb6f67ead34a6",
     "semantic_hash": ""
   },
   "package-lock.json": {
