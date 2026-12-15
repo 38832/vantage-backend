@@ -357,11 +357,6 @@ async def quick_apply_multipart(
             candidate.has_resume = True
             candidate.resume_source = ResumeSource.uploaded_file
             candidate.resume_file_name = safe_filename
-            candidate.resume_storage_bucket = bucket
-            candidate.resume_storage_path = storage_path
-            candidate.resume_mime_type = canonical_mime
-            candidate.resume_file_size_bytes = len(file_bytes)
-            candidate.resume_uploaded_at = now_utc
 
         db.add(
             CandidateResume(

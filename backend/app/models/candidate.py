@@ -8,7 +8,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
-from app.db.base import Base
+from app.db.base import Base, utc_now
 
 class ResumeSource(str, enum.Enum):
     drive_link = "drive_link"
@@ -50,18 +50,13 @@ class Candidate(Base):
         nullable=False
     )
     resume_file_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    resume_storage_bucket: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
-    resume_storage_path: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
-    resume_mime_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
-    resume_file_size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
-    resume_uploaded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     cover_letter: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     source: Mapped[str] = mapped_column(String(50), default="website", nullable=False)
     consent_to_contact: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
 
     # Backward compatibility property for current_role
     @property
@@ -94,8 +89,8 @@ class CandidateResume(Base):
     )
     drive_link: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
 
     candidate: Mapped["Candidate"] = relationship("Candidate", back_populates="resumes")

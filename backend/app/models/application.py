@@ -7,7 +7,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 import enum
-from app.db.base import Base
+from app.db.base import Base, utc_now
 
 class ApplicationStatus(str, enum.Enum):
     new = "new"
@@ -53,8 +53,8 @@ class Application(Base):
     last_contact_outcome: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     rejection_reason: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
 
     candidate: Mapped["Candidate"] = relationship("Candidate", back_populates="applications")
     job: Mapped[Optional["Job"]] = relationship("Job", back_populates="applications")

@@ -1,7 +1,8 @@
 import asyncio
+from functools import lru_cache
 import logging
 from datetime import timedelta
-from typing import Any, Optional, Tuple
+from typing import Any, Callable, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
@@ -29,8 +30,15 @@ from app.schemas.response import ApiResponse
 router = APIRouter()
 logger = logging.getLogger("ugetjob.auth")
 
-# Module-level cache for initialized Supabase auth client: (url, key, create_client_id) -> client
-_cached_client_entry: Optional[Tuple[str, str, int, Any]] = None
+
+@lru_cache(maxsize=4)
+def _create_cached_supabase_client(url: str, key: str, factory: Callable[..., Any]) -> Any:
+    """Instantiate and cache a Supabase client keyed by (url, key, factory)."""
+    client_options = ClientOptions(auto_refresh_token=False, persist_session=False)
+    try:
+        return factory(url, key, options=client_options)
+    except TypeError:
+        return factory(url, key)
 
 
 def mask_email(email: str) -> str:
@@ -68,8 +76,6 @@ def get_supabase_auth_client() -> Any:
     Get or create a cached Supabase client for authentication operations.
     Avoids re-instantiating HTTP connection pools and eliminates exception cycles.
     """
-    global _cached_client_entry
-
     if not settings.supabase_url:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -83,35 +89,14 @@ def get_supabase_auth_client() -> Any:
             detail="Staff authentication is not configured.",
         )
 
-    create_client_id = id(create_client)
-    if (
-        _cached_client_entry is not None
-        and _cached_client_entry[0] == settings.supabase_url
-        and _cached_client_entry[1] == auth_key
-        and _cached_client_entry[2] == create_client_id
-    ):
-        return _cached_client_entry[3]
-
-    client_options = ClientOptions(auto_refresh_token=False, persist_session=False)
-
     try:
-        try:
-            client = create_client(settings.supabase_url, auth_key, options=client_options)
-        except TypeError:
-            client = create_client(settings.supabase_url, auth_key)
-        _cached_client_entry = (settings.supabase_url, auth_key, create_client_id, client)
-        return client
+        return _create_cached_supabase_client(settings.supabase_url, auth_key, create_client)
     except SupabaseException:
         # Fallback to service role key if auth_key was not already service role key
         if settings.supabase_service_role_key and auth_key != settings.supabase_service_role_key:
             try:
                 fallback_key = settings.supabase_service_role_key.strip()
-                try:
-                    client = create_client(settings.supabase_url, fallback_key, options=client_options)
-                except TypeError:
-                    client = create_client(settings.supabase_url, fallback_key)
-                _cached_client_entry = (settings.supabase_url, fallback_key, create_client_id, client)
-                return client
+                return _create_cached_supabase_client(settings.supabase_url, fallback_key, create_client)
             except SupabaseException as exc:
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -125,8 +110,7 @@ def get_supabase_auth_client() -> Any:
 
 def _reset_cached_client() -> None:
     """Internal helper to reset the cached client (used in test fixtures if needed)."""
-    global _cached_client_entry
-    _cached_client_entry = None
+    _create_cached_supabase_client.cache_clear()
 
 
 class LoginPayload(BaseModel):

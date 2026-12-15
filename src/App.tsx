@@ -4,36 +4,15 @@
  */
 
 import React, { useState } from 'react';
-import { Server, Database, ExternalLink, LayoutDashboard } from 'lucide-react';
-import { DatabaseSchemaView } from './DatabaseSchemaView';
+import { Server, ExternalLink, LayoutDashboard } from 'lucide-react';
 import { AdminDashboardView } from './AdminDashboardView';
-
-type ActiveTab = 'admin' | 'database';
 
 const BACKEND_ORIGIN = (
   import.meta.env.VITE_API_URL || 'http://localhost:8000'
 ).replace(/\/api\/?$/, '');
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('admin');
   const [copiedSnippet, setCopiedSnippet] = useState(false);
-
-  React.useEffect(() => {
-    const parseHash = () => {
-      const hash = window.location.hash.replace('#', '');
-      if (hash === 'admin' || hash === 'database') {
-        setActiveTab(hash);
-      }
-    };
-    parseHash();
-    window.addEventListener('hashchange', parseHash);
-    return () => window.removeEventListener('hashchange', parseHash);
-  }, []);
-
-  const switchTab = (tab: ActiveTab) => {
-    setActiveTab(tab);
-    window.location.hash = tab;
-  };
 
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -65,26 +44,10 @@ export default function App() {
           </div>
 
           <nav className="flex items-center space-x-1 bg-slate-800/80 p-1 rounded-xl border border-slate-700/60 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => switchTab('admin')}
-              className={`flex items-center space-x-1.5 px-3.5 py-2 rounded-lg transition ${
-                activeTab === 'admin' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-300 hover:text-white'
-              }`}
-            >
+            <span className="flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-amber-500 text-slate-950 font-bold">
               <LayoutDashboard className="w-4 h-4" />
               <span>Applications &amp; ATS</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => switchTab('database')}
-              className={`flex items-center space-x-1.5 px-3.5 py-2 rounded-lg transition ${
-                activeTab === 'database' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Database className="w-4 h-4" />
-              <span>SQL &amp; Storage</span>
-            </button>
+            </span>
             <a
               href={`${BACKEND_ORIGIN}/docs`}
               target="_blank"
@@ -104,12 +67,7 @@ export default function App() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full space-y-8">
-        {activeTab === 'admin' && (
-          <AdminDashboardView onCopy={handleCopy} copiedSnippet={copiedSnippet} />
-        )}
-        {activeTab === 'database' && (
-          <DatabaseSchemaView onCopy={handleCopy} copiedSnippet={copiedSnippet} />
-        )}
+        <AdminDashboardView onCopy={handleCopy} copiedSnippet={copiedSnippet} />
       </main>
 
       <footer className="bg-slate-900 border-t border-slate-800 py-6 text-center text-xs text-slate-500">

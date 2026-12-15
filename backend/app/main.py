@@ -80,7 +80,7 @@ _SECURITY_HEADERS = {
         "style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data: https:; "
         "font-src 'self' https:; "
-        "connect-src 'self' https://vantage-backend-hjhe.onrender.com; "
+        "connect-src 'self'; "
         "frame-ancestors 'none'; "
         "base-uri 'self'; "
         "form-action 'self'"
@@ -143,16 +143,30 @@ async def detailed_terminal_logging_middleware(request: Request, call_next):
     duration_ms = (time.perf_counter() - start_time) * 1000
 
     resp_content_type = response.headers.get("content-type", "")
-    if "application/json" in resp_content_type:
-        # Buffer and capture response JSON payload
-        response_body_bytes = b""
-        async for chunk in response.body_iterator:
-            response_body_bytes += chunk
+    content_length_raw = response.headers.get("content-length")
+    within_log_limit = True
+    if content_length_raw and content_length_raw.isdigit():
+        within_log_limit = int(content_length_raw) <= settings.log_payload_max_bytes
 
-        try:
-            resp_body = json.loads(response_body_bytes.decode("utf-8"))
-        except Exception:
-            resp_body = response_body_bytes.decode("utf-8", errors="replace")
+    if "application/json" in resp_content_type and within_log_limit:
+        # Buffer up to log_payload_max_bytes for logging without risking unbounded memory growth
+        chunks = []
+        buffered_size = 0
+        exceeded_limit = False
+        async for chunk in response.body_iterator:
+            chunks.append(chunk)
+            buffered_size += len(chunk)
+            if buffered_size > settings.log_payload_max_bytes:
+                exceeded_limit = True
+
+        response_body_bytes = b"".join(chunks)
+        if exceeded_limit:
+            resp_body = f"[Payload omitted: {buffered_size} bytes exceeds log_payload_max_bytes]"
+        else:
+            try:
+                resp_body = json.loads(response_body_bytes.decode("utf-8"))
+            except Exception:
+                resp_body = response_body_bytes.decode("utf-8", errors="replace")
 
         log_http_response(
             method=request.method,

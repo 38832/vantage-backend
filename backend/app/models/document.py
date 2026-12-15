@@ -4,7 +4,7 @@ from typing import Optional
 from sqlalchemy import String, BigInteger, DateTime, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
-from app.db.base import Base
+from app.db.base import Base, utc_now
 
 class ApplicationDocument(Base):
     __tablename__ = "application_documents"
@@ -18,7 +18,7 @@ class ApplicationDocument(Base):
     storage_path: Mapped[str] = mapped_column(String(500), nullable=False)
     mime_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     file_size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
-    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     application: Mapped[Optional["Application"]] = relationship("Application", back_populates="documents")
     candidate: Mapped[Optional["Candidate"]] = relationship("Candidate", back_populates="documents")
