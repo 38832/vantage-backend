@@ -802,15 +802,31 @@ async def update_application_status(
     """
     Update ATS application status, assigned recruiter, interview schedule & notes
     """
-    query = select(Application).where(Application.id == application_id)
+    query = (
+        select(Application)
+        .options(selectinload(Application.candidate))
+        .where(Application.id == application_id)
+    )
     res = await db.execute(query)
     app = res.scalar_one_or_none()
     if not app:
         raise HTTPException(status_code=404, detail="Application not found")
 
     update_dict = payload.model_dump(exclude_unset=True)
+    candidate_fields = {"passport_status", "passport_number"}
     changes_diff = {}
+    candidate_updated = False
+
     for field, new_val in update_dict.items():
+        if field in candidate_fields:
+            if app.candidate is not None:
+                old_val = getattr(app.candidate, field, None)
+                if str(old_val) != str(new_val):
+                    changes_diff[field] = (old_val, new_val)
+                setattr(app.candidate, field, new_val)
+                candidate_updated = True
+            continue
+
         old_val = getattr(app, field, None)
         old_val_display = old_val.value if hasattr(old_val, "value") else old_val
         new_val_display = new_val.value if hasattr(new_val, "value") else new_val
@@ -835,6 +851,8 @@ async def update_application_status(
 
     await db.commit()
     await db.refresh(app)
+    if candidate_updated and app.candidate is not None:
+        await db.refresh(app.candidate)
 
     # Log exact updated fields and diff
     log_mutation_details(
@@ -842,7 +860,12 @@ async def update_application_status(
         entity_id=application_id,
         operation="UPDATE",
         changes=changes_diff if changes_diff else update_dict,
-        details=f"Current Status: '{app.application_status.value}', Recruiter: '{app.recruiter_assigned}'"
+        details=(
+            f"Current Status: '{app.application_status.value}', "
+            f"Medical: '{app.medical_status}', "
+            f"Passport: '{app.candidate.passport_status if app.candidate else None}', "
+            f"Recruiter: '{app.recruiter_assigned}'"
+        )
     )
 
     return ApiResponse.ok({
@@ -851,6 +874,9 @@ async def update_application_status(
         "recruiter_assigned": app.recruiter_assigned,
         "interview_date": app.interview_date,
         "rejection_reason": app.rejection_reason,
+        "medical_status": app.medical_status,
+        "passport_status": app.candidate.passport_status if app.candidate else None,
+        "passport_number": app.candidate.passport_number if app.candidate else None,
         "message": "Application updated successfully"
     })
 

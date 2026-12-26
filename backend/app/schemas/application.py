@@ -121,6 +121,8 @@ class ApplicationUpdate(BaseModel):
     document_status: Optional[str] = None
     medical_status: Optional[str] = None
     visa_status: Optional[str] = None
+    passport_status: Optional[str] = Field(None, max_length=50)
+    passport_number: Optional[str] = Field(None, max_length=40)
     notes: Optional[str] = None
     rejection_reason: Optional[str] = Field(None, max_length=120)
 
